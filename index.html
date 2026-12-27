@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#090909">
 <title>BABY MOVIE</title>
+
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#090909;color:white;font-family:Arial,sans-serif}
@@ -28,16 +29,20 @@ h2{font-size:22px}
 .movie img{width:100%;height:220px;object-fit:cover;background:#292929}
 .info{padding:12px}
 .info h3{font-size:15px;margin:0 0 8px}
-.info p{font-size:12px;color:#aaa;margin:0}
+.info p{font-size:12px;color:#aaa;margin:5px 0}
 .empty{color:#aaa;grid-column:1/-1}
+.status{color:#aaa;margin:15px 0}
 footer{text-align:center;padding:30px;color:#888;background:#111;margin-top:40px}
 #details{display:none;position:fixed;inset:0;background:#000e;z-index:10;overflow:auto;padding:25px}
-.panel{max-width:600px;margin:30px auto;background:#181818;padding:22px;border-radius:12px}
+.panel{max-width:650px;margin:30px auto;background:#181818;padding:22px;border-radius:12px}
 .panel img{width:150px;max-height:220px;object-fit:cover;border-radius:8px}
 .close{float:right;background:#333;color:white;border:0;padding:9px 14px;cursor:pointer}
+.detail-overview{color:#ccc;line-height:1.6}
 </style>
 </head>
+
 <body>
+
 <header>
 <div class="logo">BABY MOVIE</div>
 <nav><a href="#">Home</a><a href="#movies">Movies</a></nav>
@@ -51,9 +56,11 @@ footer{text-align:center;padding:30px;color:#888;background:#111;margin-top:40px
 
 <main id="movies">
 <h2>Find Your Movie</h2>
-<input class="search" id="search" placeholder="Search movies..." oninput="render()">
 
-<div class="categories" id="categories">
+<input class="search" id="search"
+placeholder="Search movies...">
+
+<div class="categories">
 <button class="cat active" onclick="setCategory('All',this)">All</button>
 <button class="cat" onclick="setCategory('Action',this)">Action</button>
 <button class="cat" onclick="setCategory('Adventure',this)">Adventure</button>
@@ -62,11 +69,15 @@ footer{text-align:center;padding:30px;color:#888;background:#111;margin-top:40px
 <button class="cat" onclick="setCategory('Sci-Fi',this)">Sci-Fi</button>
 </div>
 
-<h2>Popular Movies</h2>
+<h2 id="resultTitle">Search Results</h2>
+<div class="status" id="status">Enter a movie name to search.</div>
 <div class="movies" id="movieList"></div>
 </main>
 
-<footer>© 2026 BABY MOVIE | All Rights Reserved</footer>
+<footer>
+<p>© 2026 BABY MOVIE</p>
+<p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+</footer>
 
 <div id="details">
 <div class="panel">
@@ -76,54 +87,207 @@ footer{text-align:center;padding:30px;color:#888;background:#111;margin-top:40px
 </div>
 
 <script>
-const movies=[
-{title:"Sample Action Movie",year:"2025",category:"Action",rating:"8.0",poster:"https://placehold.co/400x600/222/fff?text=Action",description:"Sample movie information. Replace this with real movie data."},
-{title:"Sample Adventure",year:"2024",category:"Adventure",rating:"7.8",poster:"https://placehold.co/400x600/222/fff?text=Adventure",description:"Sample adventure movie information."},
-{title:"Sample Comedy",year:"2025",category:"Comedy",rating:"7.5",poster:"https://placehold.co/400x600/222/fff?text=Comedy",description:"Sample comedy movie information."},
-{title:"Sample Horror",year:"2024",category:"Horror",rating:"7.2",poster:"https://placehold.co/400x600/222/fff?text=Horror",description:"Sample horror movie information."},
-{title:"Sample Sci-Fi",year:"2025",category:"Sci-Fi",rating:"8.2",poster:"https://placehold.co/400x600/222/fff?text=Sci-Fi",description:"Sample science fiction movie information."}
-];
+const API = "https://baby-movie-api.alifhosen53663.workers.dev";
 
-let selected="All";
+const IMAGE = "https://image.tmdb.org/t/p/w500";
+
+const genres = {
+28:"Action",
+12:"Adventure",
+35:"Comedy",
+27:"Horror",
+878:"Sci-Fi"
+};
+
+let movies = [];
+let selected = "All";
+let timer = null;
+let currentSearch = "";
+
+const searchInput = document.getElementById("search");
+
+function escapeHTML(value){
+return String(value ?? "").replace(/[&<>"']/g, char => ({
+"&":"&amp;",
+"<":"&lt;",
+">":"&gt;",
+'"':"&quot;",
+"'":"&#39;"
+})[char]);
+}
+
+function getCategory(movie){
+const ids = movie.genre_ids || [];
+
+for(const id of ids){
+if(genres[id]) return genres[id];
+}
+
+return "Other";
+}
 
 function setCategory(category,button){
-selected=category;
-document.querySelectorAll(".cat").forEach(b=>b.classList.remove("active"));
+selected = category;
+
+document.querySelectorAll(".cat").forEach(b=>{
+b.classList.remove("active");
+});
+
 button.classList.add("active");
 render();
 }
 
 function render(){
-const q=document.getElementById("search").value.toLowerCase();
-const filtered=movies.filter(m=>
-(selected==="All"||m.category===selected)&&m.title.toLowerCase().includes(q)
-);
-document.getElementById("movieList").innerHTML=filtered.length?
-filtered.map((m,i)=>`
-<div class="movie" onclick="showDetails(${movies.indexOf(m)})">
-<img src="${m.poster}" alt="${m.title}">
-<div class="info"><h3>${m.title}</h3>
-<p>${m.year} • ${m.category}</p>
-<p>⭐ ${m.rating}</p></div></div>`).join("")
-:'<p class="empty">No movies found.</p>';
+const filtered = movies.filter(movie=>{
+return selected === "All" ||
+(movie.genre_ids || []).some(id=>genres[id]===selected);
+});
+
+const list = document.getElementById("movieList");
+
+if(!filtered.length){
+list.innerHTML = "";
+if(movies.length){
+document.getElementById("status").textContent =
+"No movies found in this category.";
+}
+return;
 }
 
-function showDetails(i){
-const m=movies[i];
-document.getElementById("detailContent").innerHTML=`
-<img src="${m.poster}" alt="${m.title}">
-<h2>${m.title}</h2>
-<p>${m.year} • ${m.category}</p>
-<p>⭐ ${m.rating}</p>
-<p>${m.description}</p>
-<p>Movie streaming link will be added in a later step.</p>`;
-document.getElementById("details").style.display="block";
+document.getElementById("status").textContent =
+filtered.length + " movies found.";
+
+list.innerHTML = filtered.map(movie=>{
+const title = escapeHTML(movie.title);
+const year = movie.release_date ?
+movie.release_date.substring(0,4) : "Unknown";
+
+const poster = movie.poster_path ?
+IMAGE + movie.poster_path :
+"https://placehold.co/400x600/222/fff?text=No+Poster";
+
+const rating = Number(movie.vote_average || 0).toFixed(1);
+
+return `
+<div class="movie" data-id="${movie.id}">
+<img src="${poster}" alt="${title}" loading="lazy">
+<div class="info">
+<h3>${title}</h3>
+<p>${year} • ${getCategory(movie)}</p>
+<p>⭐ ${rating}</p>
+</div>
+</div>`;
+}).join("");
+
+list.querySelectorAll(".movie").forEach(card=>{
+card.addEventListener("click",()=>{
+const movie = filtered.find(m=>
+String(m.id) === card.dataset.id
+);
+if(movie) showDetails(movie);
+});
+});
+}
+
+async function searchMovies(query){
+const q = query.trim();
+
+if(!q){
+movies = [];
+document.getElementById("movieList").innerHTML = "";
+document.getElementById("status").textContent =
+"Enter a movie name to search.";
+return;
+}
+
+currentSearch = q;
+
+document.getElementById("status").textContent =
+"Searching movies...";
+
+try{
+const response = await fetch(
+API + "/search?q=" + encodeURIComponent(q)
+);
+
+if(!response.ok){
+throw new Error("API request failed: " + response.status);
+}
+
+const data = await response.json();
+
+if(currentSearch !== q) return;
+
+movies = (data.results || []).filter(movie=>
+movie.adult !== true
+);
+
+document.getElementById("resultTitle").textContent =
+'Results for "' + q + '"';
+
+render();
+
+}catch(error){
+movies = [];
+document.getElementById("movieList").innerHTML = "";
+document.getElementById("status").textContent =
+"Could not load movies. Please try again.";
+console.error(error);
+}
+}
+
+function showDetails(movie){
+const title = escapeHTML(movie.title);
+const year = movie.release_date ?
+movie.release_date.substring(0,4) : "Unknown";
+
+const poster = movie.poster_path ?
+IMAGE + movie.poster_path :
+"https://placehold.co/400x600/222/fff?text=No+Poster";
+
+const rating = Number(movie.vote_average || 0).toFixed(1);
+
+const overview = escapeHTML(
+movie.overview || "No description available."
+);
+
+document.getElementById("detailContent").innerHTML = `
+<img src="${poster}" alt="${title}">
+<h2>${title}</h2>
+<p>${year} • ${getCategory(movie)}</p>
+<p>⭐ ${rating} / 10</p>
+<p class="detail-overview">${overview}</p>
+<p style="color:#aaa">
+Movie information provided by TMDB.
+</p>
+`;
+
+document.getElementById("details").style.display = "block";
 }
 
 function closeDetails(){
-document.getElementById("details").style.display="none";
+document.getElementById("details").style.display = "none";
 }
-render();
+
+document.getElementById("details").addEventListener("click",event=>{
+if(event.target.id === "details") closeDetails();
+});
+
+searchInput.addEventListener("input",()=>{
+clearTimeout(timer);
+
+timer = setTimeout(()=>{
+searchMovies(searchInput.value);
+},500);
+});
+
+searchInput.addEventListener("keydown",event=>{
+if(event.key === "Enter"){
+clearTimeout(timer);
+searchMovies(searchInput.value);
+}
+});
 </script>
+
 </body>
 </html>
